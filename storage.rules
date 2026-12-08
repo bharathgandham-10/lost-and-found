@@ -1,0 +1,45 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isStaff() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'staff' ||
+        request.auth.token.role == 'admin'
+      );
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Lost-item images uploaded by owner
+    match /uploads/lost/{uid}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated()
+        && request.auth.uid == uid
+        && isValidImageUpload();
+      allow delete: if isAuthenticated() && (request.auth.uid == uid || isStaff());
+    }
+
+    // Found-item images are private to finder & staff to prevent opportunistic claims
+    match /uploads/found/{uid}/{fileName} {
+      allow read: if isAuthenticated() && (request.auth.uid == uid || isStaff());
+      allow write: if isAuthenticated()
+        && request.auth.uid == uid
+        && isValidImageUpload();
+      allow delete: if isAuthenticated() && (request.auth.uid == uid || isStaff());
+    }
+
+    // Deny everything else by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

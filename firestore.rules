@@ -1,0 +1,121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function userRole() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'user';
+    }
+
+    function isStaff() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'staff' ||
+        request.auth.token.role == 'admin' ||
+        userRole() == 'staff' ||
+        userRole() == 'admin'
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'admin' ||
+        userRole() == 'admin'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. users/{uid}
+    // Private user profiles: readable by owner or staff/admin.
+    // Clients can update only non-privileged profile fields; role escalation blocked.
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'user';
+      allow update: if (
+        isOwner(uid)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'phoneNumber', 'campusId', 'fcmTokens', 'notificationPrefs', 'updatedAt'])
+      ) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. lostReports/{reportId}
+    // Private contact & additionalIdentifyingInfo remain restricted to owner/staff.
+    // All mutations are validated and executed through Next.js API Route Handlers.
+    // -------------------------------------------------------------------------
+    match /lostReports/{reportId} {
+      allow read: if isOwner(resource.data.reporterId) || isStaff();
+      allow write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. foundReports/{reportId}
+    // Contains hiddenVerificationTrait; strictly restricted to finder/staff.
+    // Claimants view sanitized match previews exclusively via server endpoints.
+    // -------------------------------------------------------------------------
+    match /foundReports/{reportId} {
+      allow read: if isOwner(resource.data.reporterId) || isStaff();
+      allow write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. matches/{matchId}
+    // Readable only by the matched lost user, found user, or staff/admin.
+    // -------------------------------------------------------------------------
+    match /matches/{matchId} {
+      allow read: if isAuthenticated() && (
+        resource.data.lostUserId == request.auth.uid ||
+        resource.data.foundUserId == request.auth.uid ||
+        isStaff()
+      );
+      allow write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. verificationChallenges/{challengeId}
+    // Stores grading keywords/criteria; never directly readable by clients.
+    // -------------------------------------------------------------------------
+    match /verificationChallenges/{challengeId} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. notifications/{notificationId}
+    // Readable by target user; client may only mark notification as read.
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId) || isStaff();
+      allow update: if isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow create, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. recoveryRecords/{recoveryId}
+    // Stores hashed handoff code; readable by match participants or staff.
+    // -------------------------------------------------------------------------
+    match /recoveryRecords/{recoveryId} {
+      allow read: if isAuthenticated() && (
+        resource.data.lostUserId == request.auth.uid ||
+        resource.data.foundUserId == request.auth.uid ||
+        isStaff()
+      );
+      allow write: if false;
+    }
+  }
+}

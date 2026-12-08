@@ -1,0 +1,481 @@
+import type {
+  DetectiveNotification,
+  ItemReport,
+  MatchCandidate,
+  RecoveryStory,
+} from "@/types";
+
+export const CURRENT_USER = {
+  uid: "user-alex-01",
+  name: "Alex Rivera",
+  email: "arivera@campus.edu",
+};
+
+const now = Date.now();
+const hoursAgo = (h: number) => new Date(now - h * 3600_000).toISOString();
+
+export const INITIAL_ITEMS: ItemReport[] = [
+  {
+    id: "lost-101",
+    type: "lost",
+    reporterId: CURRENT_USER.uid,
+    reporterName: CURRENT_USER.name,
+    reporterEmail: CURRENT_USER.email,
+    status: "matched",
+    title: "Navy Hydro Flask 32oz Bottle",
+    category: "accessories",
+    description:
+      "Matte navy blue insulated bottle with a black straw lid and two small hiking stickers near the base. Left on a table near the window.",
+    attributes: {
+      colors: ["Navy Blue", "Black"],
+      brand: "Hydro Flask",
+      material: "Stainless Steel",
+      distinguishingFeatures: [
+        "Black straw lid",
+        "Mountain decals near base",
+        "Minor dent on bottom rim",
+      ],
+      aiConfidence: 96,
+      extractedKeywords: ["hydro flask", "bottle", "navy", "stickers", "32oz"],
+    },
+    imageUrls: ["/items/navy-bottle.svg"],
+    location: {
+      lat: 37.8719,
+      lng: -122.2585,
+      label: "Main Science Library — 2nd Floor Study Commons",
+      building: "Main Science Library",
+      radiusMeters: 150,
+    },
+    eventTimestamp: hoursAgo(18),
+    additionalIdentifyingInfo:
+      "Redwood National Park sticker and small initials 'A.R.' scratched near bottom.",
+    createdAt: hoursAgo(17),
+    updatedAt: hoursAgo(4),
+  },
+  {
+    id: "found-201",
+    type: "found",
+    reporterId: "user-maya-02",
+    reporterName: "Maya Lin",
+    reporterEmail: "mlin@campus.edu",
+    status: "matched",
+    title: "Dark Blue Insulated Metal Water Bottle",
+    category: "accessories",
+    description:
+      "Found a dark blue wide-mouth stainless bottle on a desk near the 2nd floor library windows after evening study hours.",
+    attributes: {
+      colors: ["Dark Blue", "Black"],
+      brand: "Hydro Flask",
+      material: "Stainless Steel",
+      distinguishingFeatures: [
+        "Flip-straw cap",
+        "Outdoor stickers on lower cylinder",
+      ],
+      aiConfidence: 94,
+      extractedKeywords: ["bottle", "metal", "dark blue", "library", "stickers"],
+    },
+    imageUrls: ["/items/navy-bottle-found.svg"],
+    location: {
+      lat: 37.872,
+      lng: -122.2583,
+      label: "Main Science Library — 2nd Floor Study Commons",
+      building: "Main Science Library",
+      radiusMeters: 80,
+    },
+    eventTimestamp: hoursAgo(15),
+    custodyType: "venue_desk",
+    venueName: "Main Science Library Security & Circulation Desk",
+    additionalIdentifyingInfo:
+      "Redwood National Park green tree sticker + scratched initials 'A.R.' on bottom base.",
+    createdAt: hoursAgo(15),
+    updatedAt: hoursAgo(4),
+  },
+  {
+    id: "lost-102",
+    type: "lost",
+    reporterId: CURRENT_USER.uid,
+    reporterName: CURRENT_USER.name,
+    reporterEmail: CURRENT_USER.email,
+    status: "matched",
+    title: "Space Gray MacBook Air 13\" Sleeve & Charger",
+    category: "electronics",
+    description:
+      "Charcoal felt laptop sleeve containing a silver USB-C 67W Apple adapter and braided MagSafe cable. Misplaced after Algorithms lecture.",
+    attributes: {
+      colors: ["Charcoal", "White"],
+      brand: "Apple",
+      material: "Felt / Polycarbonate",
+      distinguishingFeatures: [
+        "Braided MagSafe cable",
+        "Woven charcoal sleeve",
+        "Blue cable tie",
+      ],
+      aiConfidence: 92,
+      extractedKeywords: ["macbook", "charger", "apple", "sleeve", "magsafe"],
+    },
+    imageUrls: ["/items/laptop-sleeve.svg"],
+    location: {
+      lat: 37.8742,
+      lng: -122.2571,
+      label: "Engineering Hall — Lecture Room 204",
+      building: "Engineering Hall",
+      radiusMeters: 200,
+    },
+    eventTimestamp: hoursAgo(30),
+    additionalIdentifyingInfo:
+      "Blue velcro cable tie wrapped around the MagSafe cord and sticky note inside pocket saying 'CS170 Lab'.",
+    createdAt: hoursAgo(28),
+    updatedAt: hoursAgo(6),
+  },
+  {
+    id: "found-202",
+    type: "found",
+    reporterId: "user-sam-03",
+    reporterName: "Samira Patel",
+    reporterEmail: "spatel@campus.edu",
+    status: "matched",
+    title: "Gray Felt Laptop Pouch with Apple Power Brick",
+    category: "electronics",
+    description:
+      "Turned in a dark gray fabric pouch left in the back row of Engineering 204 containing a white USB-C charger.",
+    attributes: {
+      colors: ["Gray", "White"],
+      brand: "Apple",
+      material: "Felt",
+      distinguishingFeatures: ["USB-C adapter inside", "Small front pocket"],
+      aiConfidence: 91,
+      extractedKeywords: ["pouch", "felt", "apple", "charger", "engineering"],
+    },
+    imageUrls: ["/items/laptop-sleeve-found.svg"],
+    location: {
+      lat: 37.8741,
+      lng: -122.2572,
+      label: "Engineering Hall — Lecture Room 204",
+      building: "Engineering Hall",
+      radiusMeters: 100,
+    },
+    eventTimestamp: hoursAgo(27),
+    custodyType: "venue_desk",
+    venueName: "Student Union Information & Lost/Found Desk",
+    additionalIdentifyingInfo:
+      "Blue velcro strap on cable and handwritten 'CS170 Lab' yellow note in inner slot.",
+    createdAt: hoursAgo(26),
+    updatedAt: hoursAgo(6),
+  },
+  {
+    id: "found-203",
+    type: "found",
+    reporterId: CURRENT_USER.uid,
+    reporterName: CURRENT_USER.name,
+    reporterEmail: CURRENT_USER.email,
+    status: "open",
+    title: "Black Leather Cardholder & Dorm Key",
+    category: "documents",
+    description:
+      "Found near the North Transit Plaza bench by Shuttle Bay B. Has a silver key attached to a brass ring.",
+    attributes: {
+      colors: ["Black", "Silver"],
+      brand: "Bellroy",
+      material: "Leather",
+      distinguishingFeatures: ["Brass split ring", "Two card slots visible"],
+      aiConfidence: 95,
+      extractedKeywords: ["cardholder", "wallet", "leather", "key", "transit"],
+    },
+    imageUrls: ["/items/leather-wallet.svg"],
+    location: {
+      lat: 37.8751,
+      lng: -122.2602,
+      label: "North Transit Plaza — Shuttle Bay B",
+      building: "North Transit Plaza",
+      radiusMeters: 75,
+    },
+    eventTimestamp: hoursAgo(9),
+    custodyType: "finder_held",
+    additionalIdentifyingInfo:
+      "Contains a campus transit pass ending in 4821 and a green star keycap.",
+    createdAt: hoursAgo(8),
+    updatedAt: hoursAgo(8),
+  },
+  {
+    id: "lost-103",
+    type: "lost",
+    reporterId: "user-jordan-04",
+    reporterName: "Jordan Kim",
+    reporterEmail: "jkim@campus.edu",
+    status: "recovered",
+    title: "AirPods Pro 2nd Gen in Olive Silicone Case",
+    category: "electronics",
+    description:
+      "Olive green matte case with a small silver carabiner clipped on the side. Dropped near the Student Union patio.",
+    attributes: {
+      colors: ["Olive Green", "White"],
+      brand: "Apple",
+      material: "Silicone",
+      distinguishingFeatures: ["Silver carabiner", "Matte olive sleeve"],
+      aiConfidence: 97,
+      extractedKeywords: ["airpods", "olive", "apple", "earbuds", "carabiner"],
+    },
+    imageUrls: ["/items/airpods-olive.svg"],
+    location: {
+      lat: 37.8696,
+      lng: -122.2597,
+      label: "Student Union & Dining Atrium",
+      building: "Student Union",
+      radiusMeters: 120,
+    },
+    eventTimestamp: hoursAgo(72),
+    createdAt: hoursAgo(70),
+    updatedAt: hoursAgo(40),
+  },
+  {
+    id: "found-204",
+    type: "found",
+    reporterId: "user-staff-09",
+    reporterName: "Elena Vance (Desk Staff)",
+    reporterEmail: "desk@campus.edu",
+    status: "flagged",
+    title: "Unclaimed Brand-New Gaming Headset Box",
+    category: "electronics",
+    description:
+      "Duplicate submission flagged by automated check for incomplete location proof and repeated high-value claim attempts.",
+    attributes: {
+      colors: ["Black", "Red"],
+      brand: "HyperX",
+      material: "Plastic",
+      distinguishingFeatures: ["Unopened retail box"],
+      aiConfidence: 62,
+      extractedKeywords: ["headset", "gaming", "box"],
+    },
+    imageUrls: ["/items/airpods-olive.svg"],
+    location: {
+      lat: 37.8711,
+      lng: -122.259,
+      label: "Central Quad — South Bench Area",
+      building: "Central Quad",
+      radiusMeters: 400,
+    },
+    eventTimestamp: hoursAgo(5),
+    custodyType: "finder_held",
+    suspiciousFlag: {
+      flagged: true,
+      reason:
+        "Image Metadata Mismatch: stock-style framing detected + reporter submitted 3 unverified high-value claims within 24h.",
+      flaggedAt: hoursAgo(3),
+    },
+    createdAt: hoursAgo(5),
+    updatedAt: hoursAgo(3),
+  },
+];
+
+export const INITIAL_MATCHES: MatchCandidate[] = [
+  {
+    id: "match-101-201",
+    lostItemId: "lost-101",
+    foundItemId: "found-201",
+    lostUserId: CURRENT_USER.uid,
+    foundUserId: "user-maya-02",
+    score: 94,
+    scoreBreakdown: {
+      visual: 96,
+      semantic: 93,
+      spatial: 98,
+      temporal: 90,
+    },
+    rationale: [
+      "Visual agent confirmed Hydro Flask silhouette, matte navy/dark-blue finish, and black straw cap.",
+      "Spatial proximity is 19 meters inside Main Science Library 2nd Floor.",
+      "Found timestamp occurred 3 hours after last-seen timestamp (causally consistent).",
+    ],
+    status: "suggested",
+    verification: {
+      questions: [
+        {
+          id: "q-1",
+          prompt:
+            "Describe the specific park or outdoor sticker placed near the bottom of the bottle.",
+          hint: "Mention the location or graphic on the decal.",
+          expectedKeywords: ["redwood", "tree", "park", "national"],
+        },
+        {
+          id: "q-2",
+          prompt:
+            "Are there any initials or personal markings scratched onto the base? If yes, what are they?",
+          hint: "Format like initials or mark type.",
+          expectedKeywords: ["a.r", "ar", "a r"],
+        },
+      ],
+      submittedAnswers: {},
+      attemptCount: 0,
+      maxAttempts: 2,
+      decision: "pending",
+      confidence: 0,
+      updatedAt: hoursAgo(4),
+    },
+    createdAt: hoursAgo(4),
+    updatedAt: hoursAgo(4),
+  },
+  {
+    id: "match-102-202",
+    lostItemId: "lost-102",
+    foundItemId: "found-202",
+    lostUserId: CURRENT_USER.uid,
+    foundUserId: "user-sam-03",
+    score: 89,
+    scoreBreakdown: {
+      visual: 90,
+      semantic: 88,
+      spatial: 97,
+      temporal: 82,
+    },
+    rationale: [
+      "Felt gray/charcoal sleeve material and Apple white USB-C charger match across both images.",
+      "Both reports pinpoint Engineering Hall Room 204 within 14 meters.",
+      "Found 3 hours post-lecture.",
+    ],
+    status: "verified",
+    verification: {
+      questions: [
+        {
+          id: "q-1",
+          prompt: "What color cable tie or strap is wrapped around the charger?",
+          expectedKeywords: ["blue", "velcro"],
+        },
+        {
+          id: "q-2",
+          prompt:
+            "What handwritten text appears on the sticky note inside the sleeve pocket?",
+          expectedKeywords: ["cs170", "lab"],
+        },
+      ],
+      submittedAnswers: {
+        "q-1": "Blue velcro cable tie",
+        "q-2": "CS170 Lab",
+      },
+      attemptCount: 1,
+      maxAttempts: 2,
+      decision: "verified",
+      confidence: 97,
+      reasoning:
+        "Both private traits matched verbatim against the secured Found report metadata.",
+      updatedAt: hoursAgo(2),
+    },
+    recovery: {
+      status: "scheduled",
+      handoffMode: "venue_desk",
+      meetingLocation: "Student Union Information & Lost/Found Desk",
+      scheduledWindowLabel: "Today, 3:00 PM – 5:30 PM",
+      handoffCode: "LFD-849",
+      updatedAt: hoursAgo(1),
+    },
+    createdAt: hoursAgo(6),
+    updatedAt: hoursAgo(1),
+  },
+  {
+    id: "match-103-rec",
+    lostItemId: "lost-103",
+    foundItemId: "found-203",
+    lostUserId: "user-jordan-04",
+    foundUserId: CURRENT_USER.uid,
+    score: 54,
+    scoreBreakdown: {
+      visual: 42,
+      semantic: 51,
+      spatial: 68,
+      temporal: 55,
+    },
+    rationale: [
+      "Low visual overlap (electronics vs. leather cardholder); flagged for manual check only.",
+    ],
+    status: "needs_staff_review",
+    verification: {
+      questions: [
+        {
+          id: "q-1",
+          prompt: "What are the last 4 digits of the transit pass inside?",
+          expectedKeywords: ["4821"],
+        },
+      ],
+      submittedAnswers: {
+        "q-1": "4800 maybe?",
+      },
+      attemptCount: 2,
+      maxAttempts: 2,
+      decision: "needs_staff_review",
+      confidence: 45,
+      reasoning:
+        "Partial digit approximation; escalated to campus desk staff for ID verification.",
+      updatedAt: hoursAgo(5),
+    },
+    createdAt: hoursAgo(8),
+    updatedAt: hoursAgo(5),
+  },
+];
+
+export const INITIAL_NOTIFICATIONS: DetectiveNotification[] = [
+  {
+    id: "notif-1",
+    userId: CURRENT_USER.uid,
+    type: "match_found",
+    title: "94% AI Match Found for Navy Hydro Flask",
+    body: "A matching insulated bottle was turned in at Main Science Library. Complete blind verification to unlock pickup.",
+    linkUrl: "/matches?match=match-101-201",
+    read: false,
+    createdAt: hoursAgo(4),
+  },
+  {
+    id: "notif-2",
+    userId: CURRENT_USER.uid,
+    type: "recovery_scheduled",
+    title: "Pickup Ready: MacBook Air Sleeve & Charger",
+    body: "Ownership verified (97% confidence). Present handoff code LFD-849 at the Student Union Desk.",
+    linkUrl: "/verify?match=match-102-202",
+    read: false,
+    createdAt: hoursAgo(1),
+  },
+  {
+    id: "notif-3",
+    userId: CURRENT_USER.uid,
+    type: "verification_review",
+    title: "Staff Review Queued for Transit Cardholder",
+    body: "A claimant requested staff verification on your found cardholder report.",
+    linkUrl: "/admin",
+    read: true,
+    createdAt: hoursAgo(5),
+  },
+];
+
+export const RECOVERY_STORIES: RecoveryStory[] = [
+  {
+    id: "story-1",
+    itemTitle: "MacBook Pro 14\" + Thesis Drive",
+    category: "electronics",
+    locationLabel: "Engineering Hall",
+    timeToRecover: "2h 15m",
+    confidenceScore: 98,
+    quote:
+      "I only wrote 'space gray laptop in black sleeve'—Gemini spotted the tiny university robotics sticker in the finder's photo and pinged me before I even left campus.",
+    ownerLabel: "Priya N., M.S. Robotics",
+  },
+  {
+    id: "story-2",
+    itemTitle: "Prescription Tortoiseshell Glasses",
+    category: "accessories",
+    locationLabel: "Main Science Library",
+    timeToRecover: "4h 40m",
+    confidenceScore: 92,
+    quote:
+      "The blind verification question asked about the micro-engraving inside my case—nobody else could have guessed it, and pickup at the library desk took 60 seconds.",
+    ownerLabel: "Marcus T., Bioengineering",
+  },
+  {
+    id: "story-3",
+    itemTitle: "Dorm Keychain & Brass Whistle",
+    category: "keys",
+    locationLabel: "North Transit Plaza",
+    timeToRecover: "1h 05m",
+    confidenceScore: 95,
+    quote:
+      "Instead of checking four different building desks, the map pin and instant push alert matched my lost report with a shuttle driver's submission automatically.",
+    ownerLabel: "Hannah L., Sophomore",
+  },
+];
