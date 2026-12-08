@@ -1,8 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  analyzeReportWithAgents,
-  matchReportWithCandidatesInFirestore,
-} from "@/lib/server/ai/pipeline";
+import { DetectiveOrchestrator } from "@/lib/server/ai/orchestrator";
 import { handleApiError, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
@@ -51,47 +48,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { aiAnalysis, images } = await analyzeReportWithAgents({
-      title: parsed.title,
-      description: parsed.description,
-      category: parsed.category,
-      color: parsed.color,
-      brand: parsed.brand,
-      privateDetails: parsed.hiddenVerificationTrait,
-      imageUrls: parsed.imageUrls,
-    });
-
     const docRef = db.collection("foundReports").doc();
     const now = nowTimestamp();
-    const descEx = aiAnalysis.descriptionExtraction;
+    const colors = parsed.color
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
 
-    const reportDoc = {
+    await docRef.set({
       id: docRef.id,
       type: "found",
       reporterId: user.uid,
       reporterName: user.displayName,
       reporterEmail: user.email,
       status: "open",
-      title: descEx.normalizedTitle || parsed.title,
+      title: parsed.title,
       category: parsed.category,
-      description: descEx.normalizedDescription || parsed.description,
-      color: descEx.colors.join(", ") || parsed.color,
-      brand: descEx.brand ?? (parsed.brand || null),
+      description: parsed.description,
+      color: parsed.color,
+      brand: parsed.brand || null,
       attributes: {
-        colors: descEx.colors,
-        brand: descEx.brand ?? undefined,
-        material: descEx.material ?? undefined,
+        colors,
+        brand: parsed.brand || undefined,
         distinguishingFeatures: ["Hidden verification traits stored securely"],
-        aiConfidence: aiAnalysis.imageIntelligence?.qualityScore ?? undefined,
-        extractedKeywords: descEx.searchKeywords,
-      },
-      aiAnalysis: {
-        ...aiAnalysis,
-        descriptionExtraction: {
-          ...descEx,
-          // Keep private hidden traits out of general attributes summary
-          distinctiveCharacteristics: descEx.distinctiveCharacteristics,
-        },
+        extractedKeywords: [],
       },
       imageUrls: parsed.imageUrls,
       location: parsed.location,
@@ -103,16 +83,15 @@ export async function POST(req: NextRequest) {
       isDemo: false,
       createdAt: now,
       updatedAt: now,
-    };
-
-    await docRef.set(reportDoc);
-
-    const matches = await matchReportWithCandidatesInFirestore({
-      reportId: docRef.id,
-      reportType: "found",
-      reportData: reportDoc,
-      reportImages: images,
     });
+
+    const orchestration =
+      await DetectiveOrchestrator.orchestrateReportSubmission({
+        reportId: docRef.id,
+        reportType: "found",
+        actorUid: user.uid,
+        isDemo: false,
+      });
 
     const finalSnap = await docRef.get();
     const finalData = finalSnap.data() as Record<string, unknown>;
@@ -125,8 +104,12 @@ export async function POST(req: NextRequest) {
           user.uid,
           user.role
         ),
-        matches,
-        matchedIds: matches.map((m) => `${m.lostReportId}_${m.foundReportId}`),
+        workflowId: orchestration.workflowId,
+        workflowState: orchestration.state,
+        matches: orchestration.rankedMatches,
+        matchedIds: orchestration.rankedMatches.map(
+          (m) => `${m.lostReportId}_${m.foundReportId}`
+        ),
       },
       { status: 201 }
     );

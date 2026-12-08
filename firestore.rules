@@ -117,5 +117,19 @@ service cloud.firestore {
       );
       allow write: if false;
     }
+
+    // -------------------------------------------------------------------------
+    // 8. agentWorkflows/{workflowId} & agentAuditLogs/{logId}
+    // Persistent orchestrator state and immutable audit trail (server-written only).
+    // -------------------------------------------------------------------------
+    match /agentWorkflows/{workflowId} {
+      allow read: if isOwner(resource.data.reporterId) || isStaff();
+      allow write: if false;
+    }
+
+    match /agentAuditLogs/{logId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
   }
 }
