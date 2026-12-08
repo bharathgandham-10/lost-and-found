@@ -226,7 +226,10 @@ function createTestGateway(): GeminiGateway {
       if (
         req.systemInstruction.includes("Ownership Verification Grading Agent")
       ) {
-        const lower = promptText.toLowerCase();
+        const afterAnswers = promptText.slice(
+          promptText.indexOf("submittedAnswers")
+        );
+        const lower = afterAnswers.toLowerCase();
         const hasProof = lower.includes("redwood") && lower.includes("a.r");
         return {
           decision: hasProof ? "verified" : "rejected",

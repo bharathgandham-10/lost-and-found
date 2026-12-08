@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { handleApiError, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminStorage } from "@/lib/server/firebase-admin";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import {
   MAX_IMAGE_BYTES,
   validateImageSignature,
@@ -16,6 +17,11 @@ const EXT_BY_MIME: Record<string, string> = {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth(req);
+    enforceRateLimit({
+      key: `storage:upload:${user.uid}`,
+      maxRequests: 20,
+      windowMs: 60_000,
+    });
     const formData = await req.formData();
 
     const file = formData.get("file");

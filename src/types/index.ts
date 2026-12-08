@@ -115,6 +115,8 @@ export interface RecoveryPlan {
   meetingLocation: string;
   scheduledWindowLabel?: string;
   handoffCode?: string;
+  lostPartyConfirmed?: boolean;
+  foundPartyConfirmed?: boolean;
   updatedAt: string;
 }
 

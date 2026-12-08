@@ -30,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDetective } from "@/components/providers/detective-provider";
 import { DashboardSkeleton } from "@/components/shared/dashboard-skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PushNotificationsToggle } from "@/components/shared/push-notifications-toggle";
 import {
   CategoryBadge,
   ItemStatusBadge,
@@ -497,17 +498,20 @@ export default function UserDashboardPage() {
                 </CardDescription>
               </div>
             </div>
-            {unreadCount > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={markAllNotificationsRead}
-              >
-                <CheckCheck className="size-4" />
-                Mark all read
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <PushNotificationsToggle />
+              {unreadCount > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={markAllNotificationsRead}
+                >
+                  <CheckCheck className="size-4" />
+                  Mark all read
+                </Button>
+              )}
+            </div>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {notifications.length === 0 ? (

@@ -4,13 +4,12 @@ import { runMatchingAgent } from "@/lib/server/ai/matching-agent";
 import {
   matchReportWithCandidatesInFirestore,
   resolveImagePayloads,
+  toComparableReport,
 } from "@/lib/server/ai/pipeline";
-import type { ReportAiAnalysis } from "@/lib/server/ai/types";
 import { handleApiError, isStaffRole, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { nowTimestamp, timestampToIso } from "@/lib/server/security";
-import type { GeoLocation, ItemCategory } from "@/types";
+import { nowTimestamp } from "@/lib/server/security";
 
 const matchRequestSchema = z.object({
   reportId: z.string().trim().min(1).max(120).optional(),
@@ -33,7 +32,6 @@ export async function POST(req: NextRequest) {
     const parsed = matchRequestSchema.parse(body);
     const db = getAdminDb();
 
-    // Pairwise match evaluation between a specific lostReportId and foundReportId
     if (parsed.lostReportId && parsed.foundReportId) {
       const [lostSnap, foundSnap] = await Promise.all([
         db.collection("lostReports").doc(parsed.lostReportId).get(),
@@ -76,47 +74,9 @@ export async function POST(req: NextRequest) {
         ),
       ]);
 
-      const buildComp = (
-        d: Record<string, unknown>,
-        t: "lost" | "found",
-        imgs: Awaited<ReturnType<typeof resolveImagePayloads>>
-      ) => {
-        const ai = d.aiAnalysis as Partial<ReportAiAnalysis> | undefined;
-        const attrs = (d.attributes ?? {}) as {
-          colors?: string[];
-          brand?: string;
-        };
-        return {
-          id: String(d.id),
-          type: t,
-          title:
-            ai?.descriptionExtraction?.normalizedTitle ?? String(d.title ?? ""),
-          category: (d.category as ItemCategory) ?? "other",
-          description:
-            ai?.descriptionExtraction?.normalizedDescription ??
-            String(d.description ?? ""),
-          colors: ai?.descriptionExtraction?.colors ?? attrs.colors ?? [],
-          brand:
-            ai?.descriptionExtraction?.brand ??
-            attrs.brand ??
-            (d.brand ? String(d.brand) : null),
-          model:
-            ai?.descriptionExtraction?.model ??
-            ai?.imageIntelligence?.model ??
-            null,
-          distinctiveCharacteristics:
-            ai?.descriptionExtraction?.distinctiveCharacteristics ?? [],
-          location: d.location as GeoLocation,
-          eventTimestamp: timestampToIso(d.eventTimestamp),
-          imageIntelligence: ai?.imageIntelligence ?? null,
-          descriptionExtraction: ai?.descriptionExtraction ?? null,
-          images: imgs,
-        };
-      };
-
       const result = await runMatchingAgent(
-        buildComp(lostData, "lost", lostImages),
-        buildComp(foundData, "found", foundImages)
+        toComparableReport(lostData, "lost", lostImages),
+        toComparableReport(foundData, "found", foundImages)
       );
 
       if (
@@ -165,7 +125,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ match: result });
     }
 
-    // Batch match evaluation for a single report
     if (!parsed.reportId || !parsed.reportType) {
       throw new ApiError(
         400,

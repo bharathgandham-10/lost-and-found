@@ -62,6 +62,7 @@ export default function AdminDashboardPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "lost" | "found">("all");
+  const [visibleCount, setVisibleCount] = useState(10);
   const [actionToast, setActionToast] = useState<string | null>(null);
 
   const itemMap = useMemo(
@@ -139,15 +140,17 @@ export default function AdminDashboardPage() {
         </Button>
       </div>
 
-      {actionToast && (
-        <Alert variant="success">
-          <CheckCircle2 className="size-4 text-emerald-700" />
-          <div>
-            <AlertTitle>Moderation Action Applied</AlertTitle>
-            <AlertDescription>{actionToast}</AlertDescription>
-          </div>
-        </Alert>
-      )}
+      <div aria-live="polite">
+        {actionToast && (
+          <Alert variant="success">
+            <CheckCircle2 className="size-4 text-emerald-700" aria-hidden="true" />
+            <div>
+              <AlertTitle>Moderation Action Applied</AlertTitle>
+              <AlertDescription>{actionToast}</AlertDescription>
+            </div>
+          </Alert>
+        )}
+      </div>
 
       {/* Admin KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -277,7 +280,7 @@ export default function AdminDashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredReports.map((item) => (
+                {filteredReports.slice(0, visibleCount).map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
@@ -378,6 +381,18 @@ export default function AdminDashboardPage() {
               </TableBody>
             </Table>
           </Card>
+
+          {filteredReports.length > visibleCount && (
+            <div className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVisibleCount((c) => c + 10)}
+              >
+                Load More Reports ({filteredReports.length - visibleCount} remaining)
+              </Button>
+            </div>
+          )}
         </TabsContent>
 
         {/* 2. Pending Verification */}

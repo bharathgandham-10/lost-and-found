@@ -1,5 +1,6 @@
 import "server-only";
 
+import { haversineMeters } from "@/lib/geo";
 import type { Schema } from "@google/genai";
 import {
   defaultGeminiGateway,
@@ -75,34 +76,11 @@ Rules:
 4. If no images are attached or image evidence is inconclusive, keep imageSimilarityScore conservative (<= 40 unless visual descriptions match strongly).
 5. List both matchingAttributes and conflictingAttributes clearly, and write a concise, non-probabilistic explanation.`;
 
-function haversineMeters(
-  lat1: number,
-  lng1: number,
-  lat2: number,
-  lng2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 export function computeSpatialSupportingScore(
   lostLoc: GeoLocation,
   foundLoc: GeoLocation
 ): { score: number; distanceMeters: number } {
-  const distanceMeters = haversineMeters(
-    lostLoc.lat,
-    lostLoc.lng,
-    foundLoc.lat,
-    foundLoc.lng
-  );
+  const distanceMeters = haversineMeters(lostLoc, foundLoc);
   const score =
     distanceMeters <= 120
       ? 95

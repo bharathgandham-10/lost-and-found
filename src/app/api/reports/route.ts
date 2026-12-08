@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handleApiError, isStaffRole, requireAuth } from "@/lib/server/auth";
 import { getAdminDb } from "@/lib/server/firebase-admin";
-import { sanitizeReportForViewer } from "@/lib/server/security";
+import { sanitizeReportForViewer, toTimestamp } from "@/lib/server/security";
 import { listReportsQuerySchema } from "@/lib/server/validation";
 
 export async function GET(req: NextRequest) {
@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
     const db = getAdminDb();
     const includeDemo = query.includeDemo === "true";
     const mineOnly = query.mine === "true";
+    const pageLimit = query.limit;
 
     const fetchCollection = async (
       collectionName: "lostReports" | "foundReports",
@@ -29,17 +30,21 @@ export async function GET(req: NextRequest) {
       if (query.status) {
         ref = ref.where("status", "==", query.status);
       }
+      if (!includeDemo) {
+        ref = ref.where("isDemo", "==", false);
+      }
 
-      const snap = await ref
-        .orderBy("createdAt", "desc")
-        .limit(query.limit)
-        .get();
+      ref = ref.orderBy("createdAt", "desc");
+      if (query.cursor) {
+        ref = ref.startAfter(toTimestamp(query.cursor));
+      }
+
+      // Fetch pageLimit + 1 to detect whether more pages exist
+      const snap = await ref.limit(pageLimit + 1).get();
 
       return snap.docs
         .map((d) => d.data() as Record<string, unknown>)
         .filter((doc) => {
-          if (!includeDemo && doc.isDemo === true) return false;
-          // Hide flagged reports from regular non-owner queries
           if (
             doc.status === "flagged" &&
             doc.reporterId !== user.uid &&
@@ -76,9 +81,18 @@ export async function GET(req: NextRequest) {
         new Date(String(a.createdAt)).getTime()
     );
 
+    const hasMore = results.length > pageLimit;
+    const pageItems = results.slice(0, pageLimit);
+    const nextCursor =
+      hasMore && pageItems.length > 0
+        ? String(pageItems[pageItems.length - 1].createdAt)
+        : null;
+
     return NextResponse.json({
-      reports: results.slice(0, query.limit),
-      count: results.length,
+      reports: pageItems,
+      count: pageItems.length,
+      hasMore,
+      nextCursor,
     });
   } catch (error) {
     return handleApiError(error);

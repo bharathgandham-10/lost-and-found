@@ -1,9 +1,11 @@
 import "server-only";
 
+import { hashCacheKey, TtlCache } from "@/lib/server/ai/cache";
+import { runDescriptionExtractionAgent } from "@/lib/server/ai/description-extraction";
 import {
-  runDescriptionExtractionAgent,
-} from "@/lib/server/ai/description-extraction";
-import { defaultGeminiGateway, type GeminiGateway } from "@/lib/server/ai/gemini-client";
+  defaultGeminiGateway,
+  type GeminiGateway,
+} from "@/lib/server/ai/gemini-client";
 import {
   type ImagePayload,
   parseDataUrlImage,
@@ -18,9 +20,21 @@ import type {
   WeightedMatchResult,
 } from "@/lib/server/ai/types";
 import { getAdminDb, getAdminStorage } from "@/lib/server/firebase-admin";
-import { extractServerKeywords } from "@/lib/server/matching";
 import { nowTimestamp, timestampToIso } from "@/lib/server/security";
+import { extractKeywords } from "@/lib/text";
 import type { GeoLocation, ItemCategory } from "@/types";
+
+const SAFE_STORAGE_PATH_RE =
+  /^uploads\/(lost|found)\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/;
+
+const analysisCache = new TtlCache<ReportAiAnalysis>({
+  maxEntries: 200,
+  defaultTtlMs: 15 * 60_000,
+});
+
+export function clearAiAnalysisCache() {
+  analysisCache.clear();
+}
 
 export async function resolveImagePayloads(
   imageUrls: string[]
@@ -37,12 +51,20 @@ export async function resolveImagePayloads(
     let storagePath: string | null = null;
     if (rawUrl.startsWith("/api/uploads/file?path=")) {
       const encoded = rawUrl.split("path=")[1] ?? "";
-      storagePath = decodeURIComponent(encoded);
+      try {
+        storagePath = decodeURIComponent(encoded);
+      } catch {
+        storagePath = null;
+      }
     } else if (rawUrl.startsWith("uploads/")) {
       storagePath = rawUrl;
     }
 
-    if (storagePath) {
+    if (
+      storagePath &&
+      !storagePath.includes("..") &&
+      SAFE_STORAGE_PATH_RE.test(storagePath)
+    ) {
       try {
         const file = getAdminStorage().bucket().file(storagePath);
         const [exists] = await file.exists();
@@ -84,6 +106,23 @@ export async function analyzeReportWithAgents(
 ): Promise<{ aiAnalysis: ReportAiAnalysis; images: ImagePayload[] }> {
   const images = await resolveImagePayloads(params.imageUrls);
 
+  // Avoid redundant Gemini calls for identical content + image hashes
+  const cacheKey = hashCacheKey({
+    model: gateway.isConfigured() ? gateway.getModelName() : "fallback",
+    title: params.title.trim().toLowerCase(),
+    description: params.description.trim().toLowerCase(),
+    category: params.category,
+    color: params.color?.trim().toLowerCase() ?? "",
+    brand: params.brand?.trim().toLowerCase() ?? "",
+    privateDetails: params.privateDetails?.trim().toLowerCase() ?? "",
+    imageHashes: images.map((i) => hashCacheKey(i.base64Data.slice(0, 512))),
+  });
+
+  const cached = analysisCache.get(cacheKey);
+  if (cached) {
+    return { aiAnalysis: cached, images };
+  }
+
   let imageIntelligence = null;
   let imageFailed = false;
   if (images.length > 0) {
@@ -114,19 +153,22 @@ export async function analyzeReportWithAgents(
       gateway
     );
 
-  return {
-    images,
-    aiAnalysis: {
-      imageIntelligence,
-      descriptionExtraction,
-      analyzedAt: new Date().toISOString(),
-      model: gateway.isConfigured() ? gateway.getModelName() : "fallback",
-      status: imageFailed || usedFallback ? "partial_fallback" : "completed",
-    },
+  const aiAnalysis: ReportAiAnalysis = {
+    imageIntelligence,
+    descriptionExtraction,
+    analyzedAt: new Date().toISOString(),
+    model: gateway.isConfigured() ? gateway.getModelName() : "fallback",
+    status: imageFailed || usedFallback ? "partial_fallback" : "completed",
   };
+
+  if (aiAnalysis.status === "completed") {
+    analysisCache.set(cacheKey, aiAnalysis);
+  }
+
+  return { aiAnalysis, images };
 }
 
-function toComparableReport(
+export function toComparableReport(
   doc: Record<string, unknown>,
   type: "lost" | "found",
   images?: ImagePayload[]
@@ -209,6 +251,12 @@ export async function matchReportWithCandidatesInFirestore(
     const foundDoc =
       params.reportType === "found" ? params.reportData : candidateData;
 
+    const matchId = `${String(lostDoc.id)}_${String(foundDoc.id)}`;
+    const matchRef = db.collection("matches").doc(matchId);
+    if ((await matchRef.get()).exists) {
+      continue;
+    }
+
     const candidateUrls = Array.isArray(candidateData.imageUrls)
       ? (candidateData.imageUrls as string[])
       : [];
@@ -231,7 +279,6 @@ export async function matchReportWithCandidatesInFirestore(
       gateway
     );
 
-    // Exclude incompatible or very weak matches from polluting active match list
     if (
       matchResult.recommendedNextAction === "dismiss_incompatible" ||
       matchResult.confidenceScore < 55
@@ -239,15 +286,10 @@ export async function matchReportWithCandidatesInFirestore(
       continue;
     }
 
-    const matchId = `${matchResult.lostReportId}_${matchResult.foundReportId}`;
-    const matchRef = db.collection("matches").doc(matchId);
-    if ((await matchRef.get()).exists) {
-      continue;
-    }
-
     const hiddenTrait = String(foundDoc.hiddenVerificationTrait ?? "").trim();
-    const expectedKeywords = extractServerKeywords(
-      `${hiddenTrait} ${foundComparable.brand ?? ""} ${foundComparable.colors.join(" ")}`
+    const expectedKeywords = extractKeywords(
+      `${hiddenTrait} ${foundComparable.brand ?? ""} ${foundComparable.colors.join(" ")}`,
+      { minLength: 3, limit: 15 }
     );
 
     const initialStatus =
@@ -270,7 +312,10 @@ export async function matchReportWithCandidatesInFirestore(
       matchingAttributes: matchResult.matchingAttributes,
       conflictingAttributes: matchResult.conflictingAttributes,
       explanation: matchResult.explanation,
-      rationale: [matchResult.explanation, ...matchResult.matchingAttributes.slice(0, 3)],
+      rationale: [
+        matchResult.explanation,
+        ...matchResult.matchingAttributes.slice(0, 3),
+      ],
       recommendedNextAction: matchResult.recommendedNextAction,
       analyzedByModel: matchResult.analyzedByModel,
       status: initialStatus,

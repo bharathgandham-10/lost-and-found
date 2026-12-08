@@ -133,6 +133,9 @@ interface DetectiveContextValue {
       scheduledWindowLabel: string;
     }
   ) => Promise<{ handoffCode: string }>;
+  confirmOwnerReceipt: (
+    matchId: string
+  ) => Promise<{ ok: boolean; message: string }>;
   completeRecovery: (
     matchId: string,
     codeInput: string
@@ -174,8 +177,22 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
 
   const submitLostReport = useCallback(
     async (input: CreateLostReportInput) => {
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, 350));
       const currentItems = loadClientState().items;
+      const isDuplicate = currentItems.some(
+        (i) =>
+          i.type === "lost" &&
+          i.status !== "archived" &&
+          i.category === input.category &&
+          i.title.trim().toLowerCase() === input.title.trim().toLowerCase() &&
+          i.location.label.trim().toLowerCase() ===
+            input.location.label.trim().toLowerCase()
+      );
+      if (isDuplicate) {
+        throw new Error(
+          "Duplicate submission blocked: an identical lost report already exists for this location."
+        );
+      }
       const newItem = createLostItemRecord(input, CURRENT_USER);
       const foundCandidates = currentItems.filter(
         (i) =>
@@ -252,8 +269,22 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
 
   const submitFoundReport = useCallback(
     async (input: CreateFoundReportInput) => {
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, 350));
       const currentItems = loadClientState().items;
+      const isDuplicate = currentItems.some(
+        (i) =>
+          i.type === "found" &&
+          i.status !== "archived" &&
+          i.category === input.category &&
+          i.title.trim().toLowerCase() === input.title.trim().toLowerCase() &&
+          i.location.label.trim().toLowerCase() ===
+            input.location.label.trim().toLowerCase()
+      );
+      if (isDuplicate) {
+        throw new Error(
+          "Duplicate submission blocked: an identical found report already exists for this location."
+        );
+      }
       const newItem = createFoundItemRecord(input, CURRENT_USER);
       const lostCandidates = currentItems.filter(
         (i) =>
@@ -438,6 +469,8 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
                   meetingLocation: plan.meetingLocation,
                   scheduledWindowLabel: plan.scheduledWindowLabel,
                   handoffCode: code,
+                  lostPartyConfirmed: false,
+                  foundPartyConfirmed: false,
                   updatedAt: now,
                 },
               }
@@ -463,12 +496,62 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const confirmOwnerReceipt = useCallback(async (matchId: string) => {
+    await new Promise((r) => setTimeout(r, 200));
+    const target = loadClientState().matches.find((m) => m.id === matchId);
+    if (!target || !target.recovery) {
+      return { ok: false, message: "No scheduled recovery found." };
+    }
+    if (target.recovery.status === "completed") {
+      return { ok: false, message: "Recovery is already completed." };
+    }
+
+    const now = new Date().toISOString();
+    const foundAlreadyConfirmed = Boolean(target.recovery.foundPartyConfirmed);
+
+    updateStore((prev) => ({
+      ...prev,
+      matches: prev.matches.map((m) => {
+        if (m.id !== matchId || !m.recovery) return m;
+        return {
+          ...m,
+          status: foundAlreadyConfirmed ? "recovered" : m.status,
+          updatedAt: now,
+          recovery: {
+            ...m.recovery,
+            lostPartyConfirmed: true,
+            status: foundAlreadyConfirmed ? "completed" : m.recovery.status,
+            updatedAt: now,
+          },
+        };
+      }),
+      items: foundAlreadyConfirmed
+        ? prev.items.map((item) =>
+            item.id === target.lostItemId || item.id === target.foundItemId
+              ? { ...item, status: "recovered", updatedAt: now }
+              : item
+          )
+        : prev.items,
+    }));
+
+    return {
+      ok: true,
+      message: foundAlreadyConfirmed
+        ? "Both parties confirmed! Item marked as recovered."
+        : "Owner receipt confirmed. Waiting for finder/staff handoff code confirmation.",
+    };
+  }, []);
+
   const completeRecovery = useCallback(
     async (matchId: string, codeInput: string) => {
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 250));
       const target = loadClientState().matches.find((m) => m.id === matchId);
       if (!target || !target.recovery?.handoffCode) {
         return { ok: false, message: "No scheduled recovery code found." };
+      }
+
+      if (target.recovery.status === "completed") {
+        return { ok: false, message: "This recovery is already completed." };
       }
 
       if (
@@ -478,50 +561,59 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           message:
-            "Handoff code mismatch. Verify the 6-character pass presented by the claimant.",
+            "Handoff code mismatch. Verify the pass code presented by the claimant.",
         };
       }
 
       const now = new Date().toISOString();
+      const ownerConfirmed = Boolean(target.recovery.lostPartyConfirmed);
+
       updateStore((prev) => ({
         ...prev,
         matches: prev.matches.map((m) =>
           m.id === matchId
             ? {
                 ...m,
-                status: "recovered",
+                status: ownerConfirmed ? "recovered" : m.status,
                 updatedAt: now,
                 recovery: {
                   ...m.recovery!,
-                  status: "completed",
+                  foundPartyConfirmed: true,
+                  status: ownerConfirmed ? "completed" : m.recovery!.status,
                   updatedAt: now,
                 },
               }
             : m
         ),
-        items: prev.items.map((item) =>
-          item.id === target.lostItemId || item.id === target.foundItemId
-            ? { ...item, status: "recovered", updatedAt: now }
-            : item
-        ),
-        notifications: [
-          {
-            id: `notif-${Date.now().toString(36)}`,
-            userId: CURRENT_USER.uid,
-            type: "item_recovered",
-            title: "Recovery Completed!",
-            body: "Handoff code verified. Both lost and found records are now closed as recovered.",
-            linkUrl: "/dashboard",
-            read: false,
-            createdAt: now,
-          },
-          ...prev.notifications,
-        ],
+        items: ownerConfirmed
+          ? prev.items.map((item) =>
+              item.id === target.lostItemId || item.id === target.foundItemId
+                ? { ...item, status: "recovered", updatedAt: now }
+                : item
+            )
+          : prev.items,
+        notifications: ownerConfirmed
+          ? [
+              {
+                id: `notif-${Date.now().toString(36)}`,
+                userId: CURRENT_USER.uid,
+                type: "item_recovered",
+                title: "Recovery Completed!",
+                body: "Both parties confirmed handover. Lost and found records are now closed as recovered.",
+                linkUrl: "/dashboard",
+                read: false,
+                createdAt: now,
+              },
+              ...prev.notifications,
+            ]
+          : prev.notifications,
       }));
 
       return {
         ok: true,
-        message: "Item handoff confirmed and records marked as recovered.",
+        message: ownerConfirmed
+          ? "Both parties confirmed! Item handoff complete and records marked as recovered."
+          : "Finder/staff handoff verified. Waiting for owner receipt confirmation.",
       };
     },
     []
@@ -652,6 +744,7 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
       submitFoundReport,
       submitVerificationAnswers,
       scheduleRecovery,
+      confirmOwnerReceipt,
       completeRecovery,
       markNotificationRead,
       markAllNotificationsRead,
@@ -672,6 +765,7 @@ export function DetectiveProvider({ children }: { children: React.ReactNode }) {
       submitFoundReport,
       submitVerificationAnswers,
       scheduleRecovery,
+      confirmOwnerReceipt,
       completeRecovery,
       markNotificationRead,
       markAllNotificationsRead,

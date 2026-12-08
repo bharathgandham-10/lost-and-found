@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DetectiveOrchestrator } from "@/lib/server/ai/orchestrator";
 import { handleApiError, isStaffRole, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { timestampToIso } from "@/lib/server/security";
 import { scheduleRecoverySchema } from "@/lib/server/validation";
 
@@ -108,6 +109,11 @@ export async function PATCH(
   try {
     const user = await requireAuth(req);
     const { matchId } = await context.params;
+    enforceRateLimit({
+      key: `recovery:confirm:${user.uid}:${matchId}`,
+      maxRequests: 10,
+      windowMs: 300_000,
+    });
     const body = await req.json();
     const parsed = confirmRecoveryBodySchema.parse(body);
 

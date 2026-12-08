@@ -6,6 +6,7 @@ import {
   type GeminiGateway,
   Type,
 } from "@/lib/server/ai/gemini-client";
+import { extractKeywords } from "@/lib/text";
 import { z } from "zod";
 
 export interface VerificationQuestionItem {
@@ -117,18 +118,6 @@ CRITICAL SECURITY RULES:
 3. If answers are vague, generic, partially right/partially wrong, or suspicious, return "needs_staff_review" with confidence < 75 so human campus staff inspect IDs.
 4. Only return "verified" when confidence >= 80 and specific distinctive facts genuinely match.`;
 
-function tokenizeKeywords(text: string): string[] {
-  return Array.from(
-    new Set(
-      text
-        .toLowerCase()
-        .replace(/[^a-z0-9.\s]/g, " ")
-        .split(/\s+/)
-        .filter((w) => w.length >= 2)
-    )
-  ).slice(0, 14);
-}
-
 export async function generateVerificationChallenge(
   params: {
     category: string;
@@ -140,8 +129,9 @@ export async function generateVerificationChallenge(
   gateway: GeminiGateway = defaultGeminiGateway
 ): Promise<GeneratedVerificationChallenge> {
   const hidden = params.hiddenVerificationTrait.trim();
-  const fallbackKeywords = tokenizeKeywords(
-    `${hidden} ${params.brand ?? ""} ${(params.colors ?? []).join(" ")}`
+  const fallbackKeywords = extractKeywords(
+    `${hidden} ${params.brand ?? ""} ${(params.colors ?? []).join(" ")}`,
+    { minLength: 2, limit: 14, allowDots: true }
   );
 
   const fallback: GeneratedVerificationChallenge = {

@@ -118,8 +118,12 @@ export default function ReportFoundPage() {
         imageUrls,
       });
       setSubmissionResult(res);
-    } catch {
-      setErrorMsg("Unable to submit found report. Please try again.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit found report. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -217,15 +221,17 @@ export default function ReportFoundPage() {
         </p>
       </div>
 
-      {errorMsg && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4 text-rose-700" />
-          <div>
-            <AlertTitle>Please complete required fields</AlertTitle>
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </div>
-        </Alert>
-      )}
+      <div aria-live="polite">
+        {errorMsg && (
+          <Alert variant="destructive">
+            <AlertCircle className="size-4 text-rose-700" aria-hidden="true" />
+            <div>
+              <AlertTitle>Please complete required fields</AlertTitle>
+              <AlertDescription>{errorMsg}</AlertDescription>
+            </div>
+          </Alert>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-6">
         <Card>

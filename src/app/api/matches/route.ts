@@ -1,27 +1,40 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 import { handleApiError, isStaffRole, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
 import {
   nowTimestamp,
   sanitizeReportForViewer,
   timestampToIso,
+  toTimestamp,
 } from "@/lib/server/security";
 import { createMatchSchema } from "@/lib/server/validation";
+
+const listMatchesQuerySchema = z.object({
+  includeDemo: z.enum(["true", "false"]).default("false"),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().datetime({ offset: true }).optional(),
+});
 
 export async function GET(req: NextRequest) {
   try {
     const user = await requireAuth(req);
-    const includeDemo = req.nextUrl.searchParams.get("includeDemo") === "true";
+    const query = listMatchesQuerySchema.parse(
+      Object.fromEntries(req.nextUrl.searchParams.entries())
+    );
+    const includeDemo = query.includeDemo === "true";
     const db = getAdminDb();
 
     let docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
 
     if (isStaffRole(user.role)) {
-      const snap = await db
+      let ref = db
         .collection("matches")
-        .orderBy("updatedAt", "desc")
-        .limit(100)
-        .get();
+        .orderBy("updatedAt", "desc") as FirebaseFirestore.Query;
+      if (query.cursor) {
+        ref = ref.startAfter(toTimestamp(query.cursor));
+      }
+      const snap = await ref.limit(query.limit + 1).get();
       docs = snap.docs;
     } else {
       const [lostSnap, foundSnap] = await Promise.all([
@@ -29,13 +42,13 @@ export async function GET(req: NextRequest) {
           .collection("matches")
           .where("lostUserId", "==", user.uid)
           .orderBy("score", "desc")
-          .limit(50)
+          .limit(query.limit + 1)
           .get(),
         db
           .collection("matches")
           .where("foundUserId", "==", user.uid)
           .orderBy("score", "desc")
-          .limit(50)
+          .limit(query.limit + 1)
           .get(),
       ]);
 
@@ -49,8 +62,11 @@ export async function GET(req: NextRequest) {
       return includeDemo || data.isDemo !== true;
     });
 
+    const hasMore = filteredDocs.length > query.limit;
+    const pageDocs = filteredDocs.slice(0, query.limit);
+
     const enriched = await Promise.all(
-      filteredDocs.map(async (d) => {
+      pageDocs.map(async (d) => {
         const m = d.data();
         const [lostSnap, foundSnap, verifySnap, recSnap] = await Promise.all([
           db.collection("lostReports").doc(String(m.lostReportId)).get(),
@@ -112,7 +128,16 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    return NextResponse.json({ matches: enriched });
+    const nextCursor =
+      hasMore && enriched.length > 0
+        ? String(enriched[enriched.length - 1].updatedAt)
+        : null;
+
+    return NextResponse.json({
+      matches: enriched,
+      hasMore,
+      nextCursor,
+    });
   } catch (error) {
     return handleApiError(error);
   }

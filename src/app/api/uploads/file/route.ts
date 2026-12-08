@@ -7,16 +7,18 @@ export async function GET(req: NextRequest) {
     const user = await requireAuth(req);
     const objectPath = req.nextUrl.searchParams.get("path")?.trim();
 
-    if (!objectPath || !objectPath.startsWith("uploads/")) {
+    const SAFE_OBJECT_RE =
+      /^uploads\/(lost|found)\/[A-Za-z0-9_-]+\/[0-9a-f-]+\.(jpg|png|webp)$/;
+
+    if (
+      !objectPath ||
+      objectPath.includes("..") ||
+      !SAFE_OBJECT_RE.test(objectPath)
+    ) {
       throw new ApiError(400, "INVALID_PATH", "Invalid storage path.");
     }
 
-    // Format: uploads/{lost|found}/{uid}/{fileName}
     const parts = objectPath.split("/");
-    if (parts.length !== 4) {
-      throw new ApiError(400, "INVALID_PATH", "Malformed storage object path.");
-    }
-
     const [, reportType, ownerUid] = parts;
     if (
       reportType === "found" &&

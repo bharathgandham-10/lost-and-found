@@ -16,6 +16,11 @@ import {
   clearRateLimitBuckets,
   enforceRateLimit,
 } from "@/lib/server/rate-limit";
+import {
+  analyzeReportWithAgents,
+  clearAiAnalysisCache,
+  resolveImagePayloads,
+} from "@/lib/server/ai/pipeline";
 
 function createMockGateway(
   handler: (req: GeminiStructuredRequest) => unknown,
@@ -414,5 +419,45 @@ describe("Retry & Rate Limiting Infrastructure", () => {
     expect(() =>
       enforceRateLimit({ key: "user-1:ai", maxRequests: 3, windowMs: 10_000 })
     ).toThrow(/Too many AI requests/);
+  });
+
+  it("caches repeated report analysis to avoid redundant Gemini API calls", async () => {
+    clearAiAnalysisCache();
+    let calls = 0;
+    const gateway = createMockGateway(() => {
+      calls++;
+      return {
+        category: "accessories",
+        normalizedTitle: "Blue Bottle",
+        normalizedDescription: "Blue insulated bottle.",
+        colors: ["Blue"],
+        brand: null,
+        model: null,
+        material: null,
+        distinctiveCharacteristics: [],
+        searchKeywords: ["blue", "bottle"],
+        spellingNormalizations: [],
+      };
+    });
+
+    const input = {
+      title: "Blue Bottle",
+      description: "Blue insulated bottle.",
+      category: "accessories" as const,
+      imageUrls: [],
+    };
+
+    await analyzeReportWithAgents(input, gateway);
+    await analyzeReportWithAgents(input, gateway);
+    expect(calls).toBe(1);
+  });
+
+  it("ignores unsafe or path-traversal storage URLs in resolveImagePayloads", async () => {
+    const payloads = await resolveImagePayloads([
+      "uploads/found/u1/../../secrets.json",
+      "https://evil.example.com/image.png",
+      "/api/uploads/file?path=private%2Fconfig.json",
+    ]);
+    expect(payloads).toEqual([]);
   });
 });

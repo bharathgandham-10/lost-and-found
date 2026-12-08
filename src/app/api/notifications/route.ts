@@ -2,7 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { handleApiError, requireAuth } from "@/lib/server/auth";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
-import { nowTimestamp, timestampToIso } from "@/lib/server/security";
+import { nowTimestamp, timestampToIso, toTimestamp } from "@/lib/server/security";
+
+const listNotificationsSchema = z.object({
+  includeDemo: z.enum(["true", "false"]).default("false"),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().datetime({ offset: true }).optional(),
+});
 
 const markReadSchema = z.object({
   notificationId: z.string().trim().min(1).optional(),
@@ -12,31 +18,44 @@ const markReadSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const user = await requireAuth(req);
-    const includeDemo = req.nextUrl.searchParams.get("includeDemo") === "true";
+    const query = listNotificationsSchema.parse(
+      Object.fromEntries(req.nextUrl.searchParams.entries())
+    );
+    const includeDemo = query.includeDemo === "true";
 
-    const snap = await getAdminDb()
+    let ref = getAdminDb()
       .collection("notifications")
       .where("userId", "==", user.uid)
-      .orderBy("createdAt", "desc")
-      .limit(50)
-      .get();
+      .orderBy("createdAt", "desc") as FirebaseFirestore.Query;
+    if (query.cursor) {
+      ref = ref.startAfter(toTimestamp(query.cursor));
+    }
 
-    const notifications = snap.docs
+    const snap = await ref.limit(query.limit + 1).get();
+
+    const filtered = snap.docs
       .map((d) => d.data())
-      .filter((n) => includeDemo || n.isDemo !== true)
-      .map((n) => ({
-        id: n.id,
-        userId: n.userId,
-        type: n.type,
-        title: n.title,
-        body: n.body,
-        linkUrl: n.linkUrl,
-        matchId: n.matchId ?? null,
-        read: Boolean(n.read),
-        createdAt: timestampToIso(n.createdAt),
-      }));
+      .filter((n) => includeDemo || n.isDemo !== true);
 
-    return NextResponse.json({ notifications });
+    const hasMore = filtered.length > query.limit;
+    const notifications = filtered.slice(0, query.limit).map((n) => ({
+      id: n.id,
+      userId: n.userId,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      linkUrl: n.linkUrl,
+      matchId: n.matchId ?? null,
+      read: Boolean(n.read),
+      createdAt: timestampToIso(n.createdAt),
+    }));
+
+    const nextCursor =
+      hasMore && notifications.length > 0
+        ? notifications[notifications.length - 1].createdAt
+        : null;
+
+    return NextResponse.json({ notifications, hasMore, nextCursor });
   } catch (error) {
     return handleApiError(error);
   }

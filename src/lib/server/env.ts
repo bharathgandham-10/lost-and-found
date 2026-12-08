@@ -21,5 +21,9 @@ export function getServerEnv() {
     allowDemoSeed: process.env.ALLOW_DEMO_SEED === "true",
     geminiApiKey: process.env.GEMINI_API_KEY ?? "",
     geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    googleMapsServerApiKey:
+      process.env.GOOGLE_MAPS_SERVER_API_KEY ??
+      process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ??
+      "",
   };
 }

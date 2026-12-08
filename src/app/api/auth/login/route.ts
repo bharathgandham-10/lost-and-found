@@ -2,11 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { handleApiError } from "@/lib/server/auth";
 import { getServerEnv } from "@/lib/server/env";
 import { ApiError, getAdminAuth, getAdminDb } from "@/lib/server/firebase-admin";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { nowTimestamp, sanitizeUserProfile } from "@/lib/server/security";
 import { loginSchema } from "@/lib/server/validation";
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    enforceRateLimit({
+      key: `auth:login:${clientIp}`,
+      maxRequests: 15,
+      windowMs: 60_000,
+    });
+
     const body = await req.json();
     const parsed = loginSchema.parse(body);
 

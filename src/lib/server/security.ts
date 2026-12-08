@@ -2,8 +2,9 @@ import "server-only";
 
 import crypto from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
+import { obfuscateApproximateLocation } from "@/lib/geo";
 import { getServerEnv } from "@/lib/server/env";
-import type { UserRole } from "@/types";
+import type { GeoLocation, UserRole } from "@/types";
 
 export function nowTimestamp(): Timestamp {
   return Timestamp.now();
@@ -117,6 +118,19 @@ export function sanitizeReportForViewer(
     viewerRole === "staff" ||
     viewerRole === "admin";
 
+  const rawLocation = doc.location as GeoLocation | undefined;
+  const safeLocation =
+    !isOwnerOrStaff && type === "found" && rawLocation
+      ? {
+          ...rawLocation,
+          ...obfuscateApproximateLocation({
+            lat: rawLocation.lat,
+            lng: rawLocation.lng,
+            radiusMeters: rawLocation.radiusMeters ?? 150,
+          }),
+        }
+      : rawLocation;
+
   const base = {
     id: doc.id,
     type,
@@ -131,7 +145,7 @@ export function sanitizeReportForViewer(
     brand: doc.brand ?? undefined,
     attributes: doc.attributes,
     imageUrls: isOwnerOrStaff || type === "lost" ? doc.imageUrls : [],
-    location: doc.location,
+    location: safeLocation,
     eventTimestamp: timestampToIso(doc.eventTimestamp),
     custodyType: doc.custodyType ?? undefined,
     venueName: doc.venueName ?? undefined,

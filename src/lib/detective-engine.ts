@@ -1,3 +1,4 @@
+import { extractKeywords } from "@/lib/text";
 import { haversineMeters } from "@/lib/utils";
 import type {
   CreateFoundReportInput,
@@ -7,35 +8,7 @@ import type {
   ScoreBreakdown,
 } from "@/types";
 
-const STOPWORDS = new Set([
-  "the",
-  "and",
-  "with",
-  "near",
-  "from",
-  "left",
-  "found",
-  "lost",
-  "small",
-  "large",
-  "item",
-  "color",
-  "inside",
-  "after",
-  "before",
-]);
-
-export function extractKeywords(text: string): string[] {
-  return Array.from(
-    new Set(
-      text
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, " ")
-        .split(/\s+/)
-        .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
-    )
-  ).slice(0, 12);
-}
+export { extractKeywords };
 
 /**
  * Deterministic client-side simulation of Agents 1-3 (Image Intelligence,

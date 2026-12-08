@@ -5,14 +5,12 @@ import {
   defaultGeminiGateway,
   type GeminiGateway,
 } from "@/lib/server/ai/gemini-client";
-import {
-  type ComparableReport,
-  runMatchingAgent,
-} from "@/lib/server/ai/matching-agent";
+import { runMatchingAgent } from "@/lib/server/ai/matching-agent";
 import { runNotificationAgent } from "@/lib/server/ai/notification-agent";
 import {
   analyzeReportWithAgents,
   resolveImagePayloads,
+  toComparableReport,
 } from "@/lib/server/ai/pipeline";
 import {
   confirmPartyRecovery,
@@ -26,8 +24,8 @@ import {
   type VerificationEvaluationResult,
 } from "@/lib/server/ai/verification-agent";
 import { ApiError, getAdminDb } from "@/lib/server/firebase-admin";
-import { nowTimestamp, timestampToIso } from "@/lib/server/security";
-import type { GeoLocation, ItemCategory } from "@/types";
+import { nowTimestamp } from "@/lib/server/security";
+import type { ItemCategory } from "@/types";
 
 export type WorkflowState =
   | "submitted"
@@ -155,50 +153,6 @@ async function transitionWorkflowState(params: {
     toState: params.toState,
     metadata: params.metadata,
   });
-}
-
-function buildComparable(
-  doc: Record<string, unknown>,
-  type: "lost" | "found",
-  images?: Awaited<ReturnType<typeof resolveImagePayloads>>
-): ComparableReport {
-  const ai = doc.aiAnalysis as Partial<ReportAiAnalysis> | undefined;
-  const descEx = ai?.descriptionExtraction;
-  const imgInt = ai?.imageIntelligence ?? null;
-  const attrs = (doc.attributes ?? {}) as {
-    colors?: string[];
-    brand?: string;
-  };
-  const privateField =
-    type === "lost"
-      ? String(doc.additionalIdentifyingInfo ?? "")
-      : String(doc.hiddenVerificationTrait ?? "");
-
-  return {
-    id: String(doc.id),
-    type,
-    title: descEx?.normalizedTitle ?? String(doc.title ?? ""),
-    category: (doc.category as ItemCategory) ?? "other",
-    description: descEx?.normalizedDescription ?? String(doc.description ?? ""),
-    colors:
-      descEx?.colors && descEx.colors.length > 0
-        ? descEx.colors
-        : attrs.colors ?? [],
-    brand: descEx?.brand ?? attrs.brand ?? (doc.brand ? String(doc.brand) : null),
-    model: descEx?.model ?? imgInt?.model ?? null,
-    distinctiveCharacteristics: Array.from(
-      new Set([
-        ...(descEx?.distinctiveCharacteristics ?? []),
-        ...(imgInt?.distinctiveVisualFeatures ?? []),
-        ...(privateField.trim() ? [privateField.trim()] : []),
-      ])
-    ),
-    location: doc.location as GeoLocation,
-    eventTimestamp: timestampToIso(doc.eventTimestamp),
-    imageIntelligence: imgInt,
-    descriptionExtraction: descEx ?? null,
-    images,
-  };
 }
 
 /**
@@ -378,6 +332,11 @@ export const DetectiveOrchestrator = {
         const foundDoc =
           params.reportType === "found" ? refreshedReport : candidateData;
 
+        const candidateMatchId = `${String(lostDoc.id)}_${String(foundDoc.id)}`;
+        if ((await db.collection("matches").doc(candidateMatchId).get()).exists) {
+          continue;
+        }
+
         const candidateImages = await resolveImagePayloads(
           Array.isArray(candidateData.imageUrls)
             ? (candidateData.imageUrls as string[])
@@ -385,12 +344,12 @@ export const DetectiveOrchestrator = {
         );
 
         const matchResult = await runMatchingAgent(
-          buildComparable(
+          toComparableReport(
             lostDoc,
             "lost",
             params.reportType === "lost" ? images : candidateImages
           ),
-          buildComparable(
+          toComparableReport(
             foundDoc,
             "found",
             params.reportType === "found" ? images : candidateImages

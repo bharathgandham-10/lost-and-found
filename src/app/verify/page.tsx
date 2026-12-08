@@ -53,6 +53,7 @@ function VerifyContent() {
     matches,
     submitVerificationAnswers,
     scheduleRecovery,
+    confirmOwnerReceipt,
     completeRecovery,
   } = useDetective();
 
@@ -557,42 +558,91 @@ function VerifyContent() {
                       </div>
                     </div>
 
-                    <form
-                      onSubmit={handleCompleteRecovery}
-                      className="space-y-3 border-t border-border pt-4"
-                    >
-                      <Label htmlFor="complete-code">
-                        Desk Staff / Finder: Enter Code to Confirm Return
-                      </Label>
-                      <div className="flex gap-2">
-                        <Input
-                          id="complete-code"
-                          value={handoffCodeInput}
-                          onChange={(e) => setHandoffCodeInput(e.target.value)}
-                          placeholder={recovery.handoffCode ?? "LFD-000"}
-                          className="font-mono uppercase"
-                        />
-                        <Button type="submit" disabled={isCompleting}>
-                          {isCompleting ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            "Complete"
-                          )}
+                    <div className="space-y-3 border-t border-border pt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Dual-Party Recovery Confirmation
+                      </p>
+
+                      <div className="flex items-center justify-between rounded-xl border border-border bg-slate-50/70 p-3 text-xs">
+                        <div>
+                          <p className="font-semibold text-foreground">
+                            1. Owner Receipt Confirmation
+                          </p>
+                          <p className="text-muted-foreground">
+                            {recovery.lostPartyConfirmed
+                              ? "Owner confirmed receiving item."
+                              : "Confirm once you inspect and receive your belonging."}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={
+                            recovery.lostPartyConfirmed ? "outline" : "default"
+                          }
+                          disabled={Boolean(recovery.lostPartyConfirmed)}
+                          onClick={async () => {
+                            const res = await confirmOwnerReceipt(
+                              activeMatch.id
+                            );
+                            setHandoffFeedback(res);
+                          }}
+                        >
+                          {recovery.lostPartyConfirmed
+                            ? "Confirmed"
+                            : "Confirm Receipt"}
                         </Button>
                       </div>
-                      {handoffFeedback && (
-                        <p
-                          role="alert"
-                          className={`text-xs font-medium ${
-                            handoffFeedback.ok
-                              ? "text-emerald-700"
-                              : "text-destructive"
-                          }`}
-                        >
-                          {handoffFeedback.message}
-                        </p>
-                      )}
-                    </form>
+
+                      <form
+                        onSubmit={handleCompleteRecovery}
+                        className="space-y-2.5 rounded-xl border border-border bg-slate-50/70 p-3"
+                      >
+                        <Label htmlFor="complete-code" className="text-xs">
+                          2. Desk Staff / Finder: Enter Code to Confirm Handover
+                        </Label>
+                        <div className="flex gap-2">
+                          <Input
+                            id="complete-code"
+                            value={handoffCodeInput}
+                            onChange={(e) => setHandoffCodeInput(e.target.value)}
+                            placeholder={recovery.handoffCode ?? "LFD-000"}
+                            className="bg-white font-mono uppercase"
+                            disabled={Boolean(recovery.foundPartyConfirmed)}
+                          />
+                          <Button
+                            type="submit"
+                            disabled={
+                              isCompleting ||
+                              Boolean(recovery.foundPartyConfirmed)
+                            }
+                          >
+                            {isCompleting ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : recovery.foundPartyConfirmed ? (
+                              "Verified"
+                            ) : (
+                              "Confirm Handover"
+                            )}
+                          </Button>
+                        </div>
+                      </form>
+
+                      <div aria-live="polite">
+                        {handoffFeedback && (
+                          <p
+                            role="alert"
+                            className={`text-xs font-medium ${
+                              handoffFeedback.ok
+                                ? "text-emerald-700"
+                                : "text-destructive"
+                            }`}
+                          >
+                            {handoffFeedback.message}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 )}
               </>

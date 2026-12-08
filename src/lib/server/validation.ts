@@ -118,7 +118,8 @@ export const listReportsQuerySchema = z.object({
   mine: z.enum(["true", "false"]).optional(),
   search: z.string().trim().max(120).optional(),
   includeDemo: z.enum(["true", "false"]).default("false"),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 export const createMatchSchema = z.object({

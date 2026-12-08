@@ -66,6 +66,7 @@ export function Navbar() {
                 <Link
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                     active
@@ -151,6 +152,8 @@ export function Navbar() {
             type="button"
             variant="outline"
             size="icon"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-drawer"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             onClick={() => setMobileOpen((prev) => !prev)}
           >
@@ -160,7 +163,10 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-border bg-card px-4 py-4 md:hidden">
+        <div
+          id="mobile-nav-drawer"
+          className="border-t border-border bg-card px-4 py-4 md:hidden"
+        >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
             {NAV_LINKS.map((link) => {
               const active =
