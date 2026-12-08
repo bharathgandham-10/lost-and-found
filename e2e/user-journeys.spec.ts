@@ -84,10 +84,14 @@ test.describe("The Lost & Found Detective — Full End-to-End QA Journeys", () =
     await page.getByRole("link", { name: /View .* Match/i }).click();
     await page.waitForURL(/\/matches/);
     await expect(
-      page.getByText(/Black Leather Wallet ↔ Black Bi-fold Leather Wallet/i)
+      page.getByText(/Black Leather Wallet ↔ Black Bi-fold Leather Wallet/i).first()
     ).toBeVisible();
-    await expect(page.getByText(/4-Axis Similarity Breakdown/i)).toBeVisible();
-    await expect(page.getByText(/Side-by-Side Image Comparison/i)).toBeVisible();
+    await expect(
+      page.getByText(/4-Axis Similarity Breakdown/i).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Side-by-Side Image Comparison/i).first()
+    ).toBeVisible();
 
     // -------------------------------------------------------------------------
     // Scenario 4: Original owner receives a notification
